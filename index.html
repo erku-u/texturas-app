@@ -24,10 +24,15 @@ dialog{width:100%;height:100%;max-width:none;max-height:none;margin:0;border:0;b
 #all{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
 figure{margin:0;font-size:12px}figure img{width:100%;aspect-ratio:1;object-fit:cover}figure button{width:100%}
 dialog label{display:block;margin:16px 0}
+h1{margin:0;font-size:22px;text-align:center;color:var(--y)}
+#thumb.tic{animation:tic .15s}@keyframes tic{50%{transform:scale(1.25)}}
+.bar{display:flex;gap:8px;flex-wrap:wrap}
+figure.sel img{outline:4px solid var(--y);outline-offset:-4px;opacity:.6}
 </style>
 </head>
 <body>
 <main>
+  <h1 id="title"></h1>
   <div id="recent"></div>
   <button id="more">Ver más</button>
   <div class="controls">
@@ -37,7 +42,7 @@ dialog label{display:block;margin:16px 0}
   </div>
 </main>
 <div id="slider" role="slider" aria-label="Categoría" tabindex="0"><div id="thumb"></div></div>
-<dialog id="lib"><form method="dialog"><button>Cerrar</button></form><h2 id="count"></h2><div id="all"></div></dialog>
+<dialog id="lib"><div class="bar"><form method="dialog"><button>Cerrar</button></form><button id="pick">Seleccionar</button><button id="del" hidden></button></div><h2 id="count"></h2><div id="all"></div></dialog>
 <dialog id="set"><form method="dialog"><button>Cerrar</button></form>
   <label>Resolución (lado mayor) <select id="res"><option value="0">Original</option><option value="2048">2048 px</option><option value="1024">1024 px</option></select></label>
   <label>Formato <select id="fmt"><option value="image/jpeg">JPG</option><option value="image/png">PNG (pesa mucho más)</option></select></label>
@@ -46,7 +51,8 @@ dialog label{display:block;margin:16px 0}
 <script>
 // ===== CONFIGURACIÓN: cambia aquí =====
 const CONFIG = {
-  categorias: ['Concreto','Paredes','Pintura descascarada','Madera','Tierra','Piedra','Asfalto','Metal oxidado'],
+  nombre: 'TEXT/RES',
+  categorias: ['Pared','Suelo','Techo','Material','Objeto'],
   funciones: { nuevasCategorias: true, borrarFotos: true, offline: true }
 };
 const $ = id => document.getElementById(id);
@@ -88,15 +94,25 @@ function pintarCategorias() {
   $('slider').setAttribute('aria-valuetext', actual);
 }
 function elegir(i) {
-  actual = lista()[Math.max(0, Math.min(lista().length - 1, i))];
+  const nueva = lista()[Math.max(0, Math.min(lista().length - 1, i))];
+  if (nueva !== actual) {
+    actual = nueva;
+    navigator.vibrate?.(10); // Android; el iPhone no lo permite
+    $('thumb').classList.remove('tic');
+    void $('thumb').offsetWidth;
+    $('thumb').classList.add('tic');
+  }
   pintarCategorias();
 }
+const titulo = texto => $('title').textContent = texto || CONFIG.nombre;
+titulo();
 function deslizar(e) {
   const r = $('slider').getBoundingClientRect();
   elegir(Math.round((e.clientY - r.top - 18) / (r.height - 36) * (lista().length - 1)));
 }
-$('slider').onpointerdown = e => { $('slider').setPointerCapture(e.pointerId); deslizar(e); };
-$('slider').onpointermove = e => { if ($('slider').hasPointerCapture(e.pointerId)) deslizar(e); };
+$('slider').onpointerdown = e => { $('slider').setPointerCapture(e.pointerId); deslizar(e); titulo(actual); };
+$('slider').onpointermove = e => { if ($('slider').hasPointerCapture(e.pointerId)) { deslizar(e); titulo(actual); } };
+$('slider').onlostpointercapture = $('slider').onpointercancel = () => titulo();
 $('slider').onkeydown = e => {
   const d = {ArrowUp: -1, ArrowDown: 1}[e.key];
   if (d) elegir(lista().indexOf(actual) + d);
@@ -147,12 +163,42 @@ async function pintarCola() {
   $('all').replaceChildren(...fotos.map((f, i) => {
     const fig = el('figure');
     fig.append(mini(i), el('figcaption', f.categoria));
-    if (CONFIG.funciones.borrarFotos) fig.append(el('button', 'Borrar', async () => {
-      if (confirm('¿Borrar esta foto?')) { await DB.borrar(f.id); pintarCola(); }
-    }));
+    fig.onclick = () => {
+      if (!marcadas) return;
+      marcadas.has(f.id) ? marcadas.delete(f.id) : marcadas.add(f.id);
+      fig.classList.toggle('sel');
+      pintarSeleccion();
+    };
     return fig;
   }));
 }
+
+// ===== SELECCIÓN MÚLTIPLE =====
+let marcadas = null; // null = no se está seleccionando
+function pintarSeleccion() {
+  $('pick').textContent = marcadas ? 'Cancelar' : 'Seleccionar';
+  $('del').hidden = !marcadas;
+  $('del').textContent = `Borrar (${marcadas?.size || 0})`;
+  $('del').disabled = !marcadas?.size;
+}
+function terminarSeleccion() {
+  marcadas = null;
+  document.querySelectorAll('figure.sel').forEach(f => f.classList.remove('sel'));
+  pintarSeleccion();
+}
+$('pick').hidden = !CONFIG.funciones.borrarFotos;
+$('pick').onclick = () => {
+  if (marcadas) return terminarSeleccion();
+  marcadas = new Set();
+  pintarSeleccion();
+};
+$('del').onclick = async () => {
+  if (!confirm(`¿Borrar ${marcadas.size} foto(s)?`)) return;
+  for (const id of marcadas) await DB.borrar(id);
+  terminarSeleccion();
+  pintarCola();
+};
+$('lib').onclose = terminarSeleccion;
 $('openLib').onclick = $('more').onclick = () => $('lib').showModal();
 
 // ===== CÁMARA =====
