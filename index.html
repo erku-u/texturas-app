@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Texturas</title>
+<style>
+:root{color-scheme:light dark;--bg:#d9dbd6;--card:#eceee9;--ink:#1d2220;--rust:#9a4a22}
+@media(prefers-color-scheme:dark){:root{--bg:#252927;--card:#333836;--ink:#e8eae5;--rust:#e08a57}}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.4 "Avenir Next",system-ui,sans-serif;padding:env(safe-area-inset-top) 16px 40px}
+button,.shot{font:inherit;color:var(--ink);background:var(--card);border:2px solid transparent;border-radius:4px;padding:10px 14px}
+#cats{display:flex;flex-wrap:wrap;gap:8px}
+#cats .on{border-color:var(--rust);font-weight:700}
+.shot{display:block;text-align:center;margin:16px 0;padding:28px;background:var(--rust);color:var(--bg);font-weight:700}
+#queue{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+figure{margin:0}img{width:100%;aspect-ratio:1;object-fit:cover}
+figure button{width:100%;font-size:13px;padding:6px}
+</style>
+</head>
+<body>
+<h1>Texturas</h1>
+<div id="cats"></div>
+<label class="shot">Tomar foto<input id="camera" type="file" accept="image/*" capture="environment" hidden></label>
+<h2 id="count"></h2>
+<div id="queue"></div>
+<script>
+// ===== CONFIGURACIÓN: cambia aquí =====
+const CONFIG = {
+  categorias: ['Concreto','Paredes','Pintura descascarada','Madera','Tierra','Piedra','Asfalto','Metal oxidado'],
+  funciones: { nuevasCategorias: true, borrarFotos: true, offline: true }
+};
+const $ = id => document.getElementById(id);
+const el = (tag, text, onclick) => Object.assign(document.createElement(tag), {textContent: text || '', onclick});
+
+// ===== ALMACENAMIENTO (fotos en el teléfono) =====
+const DB = {
+  open() {
+    return this.p ||= new Promise((ok, no) => {
+      const r = indexedDB.open('texturas', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('fotos', {keyPath: 'id'});
+      r.onsuccess = () => ok(r.result);
+      r.onerror = () => no(r.error);
+    });
+  },
+  async run(mode, fn) {
+    const db = await this.open();
+    return new Promise((ok, no) => {
+      const tx = db.transaction('fotos', mode);
+      const req = fn(tx.objectStore('fotos'));
+      tx.oncomplete = () => ok(req.result);
+      tx.onerror = tx.onabort = () => no(tx.error);
+    });
+  },
+  guardar: f => DB.run('readwrite', s => s.put(f)),
+  todas: () => DB.run('readonly', s => s.getAll()),
+  borrar: id => DB.run('readwrite', s => s.delete(id))
+};
+
+// ===== CATEGORÍAS =====
+let extras = [];
+try { extras = JSON.parse(localStorage.getItem('categorias')) || []; } catch {}
+let actual = CONFIG.categorias[0];
+function pintarCategorias() {
+  $('cats').replaceChildren(...[...CONFIG.categorias, ...extras].map(c => {
+    const b = el('button', c, () => { actual = c; pintarCategorias(); });
+    b.className = c === actual ? 'on' : '';
+    return b;
+  }));
+  if (CONFIG.funciones.nuevasCategorias) $('cats').append(el('button', '+ Nueva', nuevaCategoria));
+}
+function nuevaCategoria() {
+  const n = (prompt('Nombre de la categoría') || '').trim().replace(/[\\/:*?"<>|]/g, '-');
+  if (!n) return;
+  if (![...CONFIG.categorias, ...extras].includes(n)) {
+    extras.push(n);
+    try { localStorage.setItem('categorias', JSON.stringify(extras)); } catch {}
+  }
+  actual = n;
+  pintarCategorias();
+}
+
+// ===== COLA DE FOTOS =====
+let urls = [];
+async function pintarCola() {
+  const fotos = await DB.todas();
+  urls.forEach(URL.revokeObjectURL);
+  urls = [];
+  $('count').textContent = fotos.length ? `Por subir: ${fotos.length}` : 'Sin fotos todavía';
+  $('queue').replaceChildren(...fotos.reverse().map(f => {
+    const fig = el('figure');
+    const img = el('img');
+    img.src = URL.createObjectURL(new Blob([f.datos], {type: f.tipo}));
+    img.alt = f.categoria;
+    urls.push(img.src);
+    fig.append(img, el('figcaption', f.categoria));
+    if (CONFIG.funciones.borrarFotos) fig.append(el('button', 'Borrar', async () => {
+      if (confirm('¿Borrar esta foto?')) { await DB.borrar(f.id); pintarCola(); }
+    }));
+    return fig;
+  }));
+}
+
+// ===== CÁMARA =====
+$('camera').onchange = async e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  try {
+    await DB.guardar({id: Date.now(), categoria: actual, tipo: file.type, datos: await file.arrayBuffer()});
+    await pintarCola();
+  } catch { alert('No se pudo guardar la foto. Revisa el espacio libre.'); }
+  e.target.value = '';
+};
+
+// ===== SUBIDA A DROPBOX (paso 2) =====
+
+// ===== INICIO =====
+pintarCategorias();
+pintarCola().catch(() => $('count').textContent = 'No se puede abrir el almacenamiento');
+navigator.storage?.persist?.();
+if (CONFIG.funciones.offline) navigator.serviceWorker?.register('sw.js');
+</script>
+</body>
+</html>
