@@ -6,24 +6,43 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Texturas</title>
 <style>
-:root{color-scheme:light dark;--bg:#d9dbd6;--card:#eceee9;--ink:#1d2220;--rust:#9a4a22}
-@media(prefers-color-scheme:dark){:root{--bg:#252927;--card:#333836;--ink:#e8eae5;--rust:#e08a57}}
-body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.4 "Avenir Next",system-ui,sans-serif;padding:env(safe-area-inset-top) 16px 40px}
-button,.shot{font:inherit;color:var(--ink);background:var(--card);border:2px solid transparent;border-radius:4px;padding:10px 14px}
-#cats{display:flex;flex-wrap:wrap;gap:8px}
-#cats .on{border-color:var(--rust);font-weight:700}
-.shot{display:block;text-align:center;margin:16px 0;padding:28px;background:var(--rust);color:var(--bg);font-weight:700}
-#queue{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-figure{margin:0}img{width:100%;aspect-ratio:1;object-fit:cover}
-figure button{width:100%;font-size:13px;padding:6px}
+:root{color-scheme:dark;--bg:#1d1d1d;--card:#303030;--ink:#eee3b0;--o:#ff7f27;--y:#fff200}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;overflow:hidden}
+body{background:var(--bg);color:var(--ink);font:15px "Avenir Next",system-ui,sans-serif;padding:calc(env(safe-area-inset-top) + 10px) 12px calc(env(safe-area-inset-bottom) + 10px);display:flex;gap:14px;-webkit-user-select:none;user-select:none}
+button,select,.box{font:inherit;color:var(--ink);background:var(--card);border:3px solid var(--o);border-radius:0;padding:6px}
+main{flex:1;min-width:0;display:flex;flex-direction:column;gap:10px}
+#recent{flex:1;min-height:0;display:grid;grid-template:repeat(4,minmax(0,1fr))/repeat(3,1fr);gap:6px;padding:6px;border:3px solid var(--o)}
+#recent img,#recent i{width:100%;height:100%;min-height:0;object-fit:cover;border:2px solid var(--ink)}
+#more{margin-top:-10px}
+.controls{display:grid;grid-template:52px 52px/1fr 1fr;gap:8px 14px}
+.shot{grid-area:1/2/3/3;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;font-weight:700}
+.shot small{color:var(--y);font-weight:400}
+#slider{width:52px;flex:none;position:relative;border:3px solid var(--o);background:var(--card);touch-action:none}
+#thumb{position:absolute;left:4px;right:4px;height:30px;border:5px solid var(--y)}
+dialog{width:100%;height:100%;max-width:none;max-height:none;margin:0;border:0;background:var(--bg);color:var(--ink);padding:calc(env(safe-area-inset-top) + 12px) 12px 24px}
+#all{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+figure{margin:0;font-size:12px}figure img{width:100%;aspect-ratio:1;object-fit:cover}figure button{width:100%}
+dialog label{display:block;margin:16px 0}
 </style>
 </head>
 <body>
-<h1>Texturas</h1>
-<div id="cats"></div>
-<label class="shot">Tomar foto<input id="camera" type="file" accept="image/*" capture="environment" hidden></label>
-<h2 id="count"></h2>
-<div id="queue"></div>
+<main>
+  <div id="recent"></div>
+  <button id="more">Ver más</button>
+  <div class="controls">
+    <button id="openLib">Biblioteca</button>
+    <button id="openSet">Ajustes</button>
+    <label class="box shot">Sacar foto<small id="current"></small><input id="camera" type="file" accept="image/*" capture="environment" hidden></label>
+  </div>
+</main>
+<div id="slider" role="slider" aria-label="Categoría" tabindex="0"><div id="thumb"></div></div>
+<dialog id="lib"><form method="dialog"><button>Cerrar</button></form><h2 id="count"></h2><div id="all"></div></dialog>
+<dialog id="set"><form method="dialog"><button>Cerrar</button></form>
+  <label>Resolución (lado mayor) <select id="res"><option value="0">Original</option><option value="2048">2048 px</option><option value="1024">1024 px</option></select></label>
+  <label>Formato <select id="fmt"><option value="image/jpeg">JPG</option><option value="image/png">PNG (pesa mucho más)</option></select></label>
+  <button id="add">+ Nueva categoría</button>
+</dialog>
 <script>
 // ===== CONFIGURACIÓN: cambia aquí =====
 const CONFIG = {
@@ -57,56 +76,92 @@ const DB = {
   borrar: id => DB.run('readwrite', s => s.delete(id))
 };
 
-// ===== CATEGORÍAS =====
+// ===== CATEGORÍAS (deslizador) =====
 let extras = [];
 try { extras = JSON.parse(localStorage.getItem('categorias')) || []; } catch {}
 let actual = CONFIG.categorias[0];
+const lista = () => [...CONFIG.categorias, ...extras];
 function pintarCategorias() {
-  $('cats').replaceChildren(...[...CONFIG.categorias, ...extras].map(c => {
-    const b = el('button', c, () => { actual = c; pintarCategorias(); });
-    b.className = c === actual ? 'on' : '';
-    return b;
-  }));
-  if (CONFIG.funciones.nuevasCategorias) $('cats').append(el('button', '+ Nueva', nuevaCategoria));
+  const i = lista().indexOf(actual), t = i / Math.max(lista().length - 1, 1);
+  $('current').textContent = actual;
+  $('thumb').style.top = `calc(4px + (100% - 38px) * ${t})`;
+  $('slider').setAttribute('aria-valuetext', actual);
 }
-function nuevaCategoria() {
+function elegir(i) {
+  actual = lista()[Math.max(0, Math.min(lista().length - 1, i))];
+  pintarCategorias();
+}
+function deslizar(e) {
+  const r = $('slider').getBoundingClientRect();
+  elegir(Math.round((e.clientY - r.top - 18) / (r.height - 36) * (lista().length - 1)));
+}
+$('slider').onpointerdown = e => { $('slider').setPointerCapture(e.pointerId); deslizar(e); };
+$('slider').onpointermove = e => { if ($('slider').hasPointerCapture(e.pointerId)) deslizar(e); };
+$('slider').onkeydown = e => {
+  const d = {ArrowUp: -1, ArrowDown: 1}[e.key];
+  if (d) elegir(lista().indexOf(actual) + d);
+};
+$('add').hidden = !CONFIG.funciones.nuevasCategorias;
+$('add').onclick = () => {
   const n = (prompt('Nombre de la categoría') || '').trim().replace(/[\\/:*?"<>|]/g, '-');
   if (!n) return;
-  if (![...CONFIG.categorias, ...extras].includes(n)) {
+  if (!lista().includes(n)) {
     extras.push(n);
     try { localStorage.setItem('categorias', JSON.stringify(extras)); } catch {}
   }
   actual = n;
   pintarCategorias();
+  $('set').close();
+};
+
+// ===== AJUSTES =====
+for (const id of ['res', 'fmt']) {
+  try { $(id).value = localStorage.getItem(id) || $(id).value; } catch {}
+  $(id).onchange = () => { try { localStorage.setItem(id, $(id).value); } catch {} };
+}
+$('openSet').onclick = () => $('set').showModal();
+
+async function procesar(file) {
+  const max = +$('res').value, tipo = $('fmt').value;
+  if (!max && file.type === tipo) return file;
+  const img = new Image(), url = URL.createObjectURL(file);
+  try {
+    img.src = url;
+    await img.decode();
+    const k = max ? Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight)) : 1;
+    const c = Object.assign(document.createElement('canvas'), {width: Math.round(img.naturalWidth * k), height: Math.round(img.naturalHeight * k)});
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    return await new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(), tipo, 0.92));
+  } finally { URL.revokeObjectURL(url); }
 }
 
-// ===== COLA DE FOTOS =====
+// ===== RECIENTES Y BIBLIOTECA =====
 let urls = [];
 async function pintarCola() {
-  const fotos = await DB.todas();
+  const fotos = (await DB.todas()).reverse();
   urls.forEach(URL.revokeObjectURL);
-  urls = [];
+  urls = fotos.map(f => URL.createObjectURL(new Blob([f.datos], {type: f.tipo})));
+  const mini = i => Object.assign(el('img'), {src: urls[i], alt: fotos[i].categoria, loading: 'lazy'});
+  $('recent').replaceChildren(...Array.from({length: 12}, (_, i) => fotos[i] ? mini(i) : el('i')));
   $('count').textContent = fotos.length ? `Por subir: ${fotos.length}` : 'Sin fotos todavía';
-  $('queue').replaceChildren(...fotos.reverse().map(f => {
+  $('all').replaceChildren(...fotos.map((f, i) => {
     const fig = el('figure');
-    const img = el('img');
-    img.src = URL.createObjectURL(new Blob([f.datos], {type: f.tipo}));
-    img.alt = f.categoria;
-    urls.push(img.src);
-    fig.append(img, el('figcaption', f.categoria));
+    fig.append(mini(i), el('figcaption', f.categoria));
     if (CONFIG.funciones.borrarFotos) fig.append(el('button', 'Borrar', async () => {
       if (confirm('¿Borrar esta foto?')) { await DB.borrar(f.id); pintarCola(); }
     }));
     return fig;
   }));
 }
+$('openLib').onclick = $('more').onclick = () => $('lib').showModal();
 
 // ===== CÁMARA =====
 $('camera').onchange = async e => {
   const file = e.target.files[0];
   if (!file) return;
   try {
-    await DB.guardar({id: Date.now(), categoria: actual, tipo: file.type, datos: await file.arrayBuffer()});
+    const foto = await procesar(file);
+    await DB.guardar({id: Date.now(), categoria: actual, tipo: foto.type, datos: await foto.arrayBuffer()});
     await pintarCola();
   } catch { alert('No se pudo guardar la foto. Revisa el espacio libre.'); }
   e.target.value = '';
