@@ -6,7 +6,16 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Texturas</title>
 <style>
-:root{--franja:36px;color-scheme:dark;--bg:#1d1d1d;--card:#303030;--ink:#eee3b0;--o:#ff7f27;--y:#fff200}
+:root{
+  /* ===== COLORES: cambia solo lo que empieza con # ===== */
+  --bg:#1d1d1d;    /* fondo */
+  --card:#303030;  /* interior de botones */
+  --o:#ff7f27;     /* marcos */
+  --ink:#eee3b0;   /* texto y marcos de fotos */
+  --y:#fff200;     /* título, deslizador y detalles */
+  --barra:#777777; /* barra de biblioteca */
+  /* ===================================================== */
+  --franja:36px;color-scheme:dark}
 *{box-sizing:border-box}
 html,body{height:100%;margin:0;overflow:hidden}
 body{background:var(--bg);color:var(--ink);font:15px "Avenir Next",system-ui,sans-serif;padding:calc(env(safe-area-inset-top) + var(--franja)) 12px calc(env(safe-area-inset-bottom) + 10px);display:flex;gap:14px;-webkit-user-select:none;user-select:none}
@@ -31,13 +40,17 @@ figure.sel img{outline:4px solid var(--y);outline-offset:-4px;opacity:.6}
 h1{text-align:left}
 .marco{flex:1;min-height:0;display:flex;flex-direction:column;border:3px solid var(--o)}
 .marco #recent{border:0}
-#openLib{flex:none;height:36px;display:flex;gap:12px;align-items:center;justify-content:center;border-width:3px 0 0;background:#777}
+#openLib{flex:none;height:36px;display:flex;gap:12px;align-items:center;justify-content:center;border-width:3px 0 0;background:var(--barra)}
 #openLib i{flex:1;height:5px;background:var(--ink)}
 dialog input{width:100%;font:inherit;padding:8px;margin:6px 0;background:var(--card);color:var(--ink);border:2px solid var(--o);-webkit-user-select:text;user-select:text}
 a{color:var(--y)}
+#prog{position:fixed;left:12px;right:12px;top:calc(env(safe-area-inset-top) + 26px);height:6px;background:var(--card)}
+#prog i{display:block;height:100%;width:0;background:var(--y);transition:width .3s}
+#prog[hidden]{display:none}
 </style>
 </head>
 <body>
+<div id="prog" role="progressbar" aria-label="Subida" hidden><i></i></div>
 <main>
   <h1 id="title"></h1>
   <div class="marco">
@@ -51,7 +64,7 @@ a{color:var(--y)}
   </div>
 </main>
 <div id="slider" role="slider" aria-label="Categoría" tabindex="0"><div id="thumb"></div></div>
-<dialog id="lib"><div class="bar"><form method="dialog"><button>Cerrar</button></form><button id="pick">Seleccionar</button><button id="del" hidden></button></div><h2 id="count"></h2><div id="all"></div></dialog>
+<dialog id="lib"><div class="bar"><form method="dialog"><button>Cerrar</button></form><button id="pick">Seleccionar</button><button id="del" hidden></button><button id="clean">Borrar subidas</button></div><h2 id="count"></h2><div id="all"></div></dialog>
 <dialog id="set"><form method="dialog"><button>Cerrar</button></form>
   <label>Resolución (lado mayor) <select id="res"><option value="0">Original</option><option value="2048">2048 px</option><option value="1024">1024 px</option></select></label>
   <label>Formato <select id="fmt"><option value="image/jpeg">JPG</option><option value="image/png">PNG (pesa mucho más)</option></select></label>
@@ -217,6 +230,15 @@ $('del').onclick = async () => {
   pintarCola();
 };
 $('lib').onclose = terminarSeleccion;
+$('clean').hidden = !CONFIG.funciones.borrarFotos;
+$('clean').onclick = async () => {
+  const subidas = (await DB.todas()).filter(f => f.subida);
+  if (!subidas.length) return alert('No hay fotos subidas para borrar.');
+  if (!confirm(`¿Borrar del teléfono ${subidas.length} foto(s) ya subida(s)?`)) return;
+  for (const f of subidas) await DB.borrar(f.id);
+  terminarSeleccion();
+  pintarCola();
+};
 $('openLib').onclick = () => $('lib').showModal();
 
 // ===== CÁMARA =====
@@ -276,17 +298,23 @@ async function subir(avisar) {
   $('up').disabled = true;
   try {
     const {access_token} = await pedirToken({grant_type: 'refresh_token', refresh_token: leer('dbxRefresh')});
-    let pendientes;
+    let pendientes, hechas = 0;
+    const avance = v => $('prog').firstElementChild.style.width = `${v * 100}%`;
+    avance(0);
     while ((pendientes = (await DB.todas()).filter(f => !f.subida)).length) {
       const f = pendientes[0];
       $('up').textContent = `Subiendo ${pendientes.length}…`;
+      $('prog').hidden = false;
       const path = `/${f.categoria}/${f.id}.${f.tipo === 'image/png' ? 'png' : 'jpg'}`;
       const arg = JSON.stringify({path, mode: 'overwrite', mute: true}).replace(/[\u007f-\uffff]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
       const r = await fetch('https://content.dropboxapi.com/2/files/upload', {method: 'POST', headers: {Authorization: `Bearer ${access_token}`, 'Dropbox-API-Arg': arg, 'Content-Type': 'application/octet-stream'}, body: f.datos});
       if (!r.ok) throw new Error(await r.text());
       await marcarSubida(f.id);
+      hechas++;
+      avance(hechas / (hechas + pendientes.length - 1));
     }
   } catch (e) { if (avisar) alert('No se pudo subir: ' + e.message.slice(0, 150)); }
+  setTimeout(() => { if (!subiendo) $('prog').hidden = true; }, 800);
   subiendo = false;
   $('up').disabled = false;
   pintarCola();
