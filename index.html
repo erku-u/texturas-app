@@ -6,10 +6,10 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Texturas</title>
 <style>
-:root{color-scheme:dark;--bg:#1d1d1d;--card:#303030;--ink:#eee3b0;--o:#ff7f27;--y:#fff200}
+:root{--franja:36px;color-scheme:dark;--bg:#1d1d1d;--card:#303030;--ink:#eee3b0;--o:#ff7f27;--y:#fff200}
 *{box-sizing:border-box}
 html,body{height:100%;margin:0;overflow:hidden}
-body{background:var(--bg);color:var(--ink);font:15px "Avenir Next",system-ui,sans-serif;padding:calc(env(safe-area-inset-top) + 10px) 12px calc(env(safe-area-inset-bottom) + 10px);display:flex;gap:14px;-webkit-user-select:none;user-select:none}
+body{background:var(--bg);color:var(--ink);font:15px "Avenir Next",system-ui,sans-serif;padding:calc(env(safe-area-inset-top) + var(--franja)) 12px calc(env(safe-area-inset-bottom) + 10px);display:flex;gap:14px;-webkit-user-select:none;user-select:none}
 button,select,.box{font:inherit;color:var(--ink);background:var(--card);border:3px solid var(--o);border-radius:0;padding:6px}
 main{flex:1;min-width:0;display:flex;flex-direction:column;gap:10px}
 #recent{flex:1;min-height:0;display:grid;grid-template:repeat(4,minmax(0,1fr))/repeat(3,1fr);gap:6px;padding:6px;border:3px solid var(--o)}
@@ -20,7 +20,7 @@ main{flex:1;min-width:0;display:flex;flex-direction:column;gap:10px}
 .shot small{color:var(--y);font-weight:400}
 #slider{width:52px;flex:none;position:relative;border:3px solid var(--o);background:var(--card);touch-action:none}
 #thumb{position:absolute;left:4px;right:4px;height:30px;border:5px solid var(--y)}
-dialog{width:100%;height:100%;max-width:none;max-height:none;margin:0;border:0;background:var(--bg);color:var(--ink);padding:calc(env(safe-area-inset-top) + 12px) 12px 24px}
+dialog{width:100%;height:100%;max-width:none;max-height:none;margin:0;border:0;background:var(--bg);color:var(--ink);padding:calc(env(safe-area-inset-top) + var(--franja)) 12px 24px}
 #all{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
 figure{margin:0;font-size:12px}figure img{width:100%;aspect-ratio:1;object-fit:cover}figure button{width:100%}
 dialog label{display:block;margin:16px 0}
