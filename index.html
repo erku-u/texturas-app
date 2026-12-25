@@ -28,7 +28,11 @@ h1{margin:0;font-size:22px;text-align:center;color:var(--y)}
 #thumb.tic{animation:tic .15s}@keyframes tic{50%{transform:scale(1.25)}}
 .bar{display:flex;gap:8px;flex-wrap:wrap}
 figure.sel img{outline:4px solid var(--y);outline-offset:-4px;opacity:.6}
-.fila{display:flex;gap:6px;margin-top:-10px}.fila button{flex:1}
+h1{text-align:left}
+.marco{flex:1;min-height:0;display:flex;flex-direction:column;border:3px solid var(--o)}
+.marco #recent{border:0}
+#openLib{flex:none;height:36px;display:flex;gap:12px;align-items:center;justify-content:center;border-width:3px 0 0;background:#777}
+#openLib i{flex:1;height:5px;background:var(--ink)}
 dialog input{width:100%;font:inherit;padding:8px;margin:6px 0;background:var(--card);color:var(--ink);border:2px solid var(--o);-webkit-user-select:text;user-select:text}
 a{color:var(--y)}
 </style>
@@ -36,10 +40,12 @@ a{color:var(--y)}
 <body>
 <main>
   <h1 id="title"></h1>
-  <div id="recent"></div>
-  <div class="fila"><button id="more">Ver más</button><button id="up">Subir</button></div>
+  <div class="marco">
+    <div id="recent"></div>
+    <button id="openLib" aria-label="Biblioteca"><i></i><i></i><i></i></button>
+  </div>
   <div class="controls">
-    <button id="openLib">Biblioteca</button>
+    <button id="up">Subir</button>
     <button id="openSet">Ajustes</button>
     <label class="box shot">Sacar foto<small id="current"></small><input id="camera" type="file" accept="image/*" capture="environment" hidden></label>
   </div>
@@ -61,7 +67,7 @@ a{color:var(--y)}
 <script>
 // ===== CONFIGURACIÓN: cambia aquí =====
 const CONFIG = {
-  nombre: 'TEXT/RES',
+  nombre: 'TEXT\\/RES',
   categorias: ['Pared','Suelo','Techo','Material','Objeto'],
   funciones: { nuevasCategorias: true, borrarFotos: true, offline: true }
 };
@@ -211,7 +217,7 @@ $('del').onclick = async () => {
   pintarCola();
 };
 $('lib').onclose = terminarSeleccion;
-$('openLib').onclick = $('more').onclick = () => $('lib').showModal();
+$('openLib').onclick = () => $('lib').showModal();
 
 // ===== CÁMARA =====
 $('camera').onchange = async e => {
